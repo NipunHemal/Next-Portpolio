@@ -3,8 +3,8 @@ import { Resend } from 'resend';
 
 import { EmailTemplate } from '@/components/ui/email-template';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
-const fromEmail = process.env.FROM_EMAIL;
+// Force dynamic rendering — this route must never be statically built
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
@@ -16,9 +16,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Name and email are required' }, { status: 400 });
     }
 
-    // from: "Acme <onboarding@resend.dev>", // Ensure this email is verified in Resend
+    const apiKey = process.env.RESEND_API_KEY;
+    const fromEmail = process.env.FROM_EMAIL;
+
+    if (!apiKey) {
+      return NextResponse.json({ error: 'Email service not configured' }, { status: 503 });
+    }
+
+    // Initialize Resend inside the handler to avoid build-time errors
+    const resend = new Resend(apiKey);
+
     const data = await resend.emails.send({
-      from: fromEmail!,
+      from: fromEmail ?? 'onboarding@resend.dev',
       to: email,
       subject: 'Contact Form Submission',
       react: await EmailTemplate({ firstName: name }),
@@ -26,6 +35,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ data, message: 'Email sent successfully' }, { status: 200 });
   } catch (error) {
     console.log('Error', error);
-    return NextResponse.json({ error: error }, { status: 500 });
+    return NextResponse.json({ error: String(error) }, { status: 500 });
   }
 }
